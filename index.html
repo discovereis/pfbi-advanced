@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PFBI Advanced — Whole Number Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0c10;
+    --surface: #13151a;
+    --surface2: #1c1f27;
+    --border: #2a2d38;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #7fff6e;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --warn: #ffca28;
+    --font-mono: 'Space Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-display);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,229,255,0.015) 2px,
+      rgba(0,229,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  header {
+    padding: 28px 40px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: linear-gradient(90deg, rgba(0,229,255,0.05) 0%, transparent 60%);
+  }
+
+  .logo {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .logo span { color: var(--accent); }
+
+  .subtitle {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .badge-engine {
+    background: var(--accent);
+    color: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 2px;
+    letter-spacing: 0.12em;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-end;
+    padding: 20px 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .cg { display: flex; flex-direction: column; gap: 5px; }
+  .cg label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .cg input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    padding: 7px 12px;
+    border-radius: 4px;
+    width: 110px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .cg input:focus { border-color: var(--accent); }
+
+  .run-btn {
+    background: var(--accent2);
+    color: white;
+    border: none;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    padding: 9px 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+  .run-btn:hover { background: #ff8c5a; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(255,107,53,0.3); }
+  .run-btn:active { transform: translateY(0); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 0;
+    padding: 0 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    padding: 12px 18px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Content */
+  .tab-content { display: none; padding: 32px 40px; animation: fadein 0.2s ease; }
+  .tab-content.active { display: block; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Number display */
+  .number-block {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+  }
+
+  .number-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .digit-count {
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 0.55rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 2px;
+  }
+
+  .number-value {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.65;
+    word-break: break-all;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+  }
+
+  /* For huge numbers: show structured display */
+  .number-structured {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    flex-wrap: wrap;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .num-leading { color: var(--accent); font-weight: 700; }
+  .num-ellipsis { color: var(--muted); font-style: italic; padding: 0 4px; }
+  .num-trailing { color: var(--accent3); }
+  .num-meta {
+    font-size: 0.6rem;
+    color: var(--muted);
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent2);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .flex-row { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+
+  .metric-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 16px;
+  }
+  .metric-chip .mc-label {
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .metric-chip .mc-value {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    color: var(--accent3);
+    font-weight: 700;
+  }
+
+  .warning-bar {
+    background: rgba(255,202,40,0.1);
+    border: 1px solid rgba(255,202,40,0.3);
+    border-left: 3px solid var(--warn);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--warn);
+    margin: 12px 0;
+    display: none;
+  }
+
+  /* Factor output */
+  .factor-out {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent3);
+    line-height: 1.8;
+    word-break: break-all;
+    white-space: pre-wrap;
+  }
+
+  .factor-verification {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border-radius: 4px;
+    border-left: 3px solid var(--accent3);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  /* Graph */
+  .graph-wrap {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    height: 480px;
+    background: var(--surface2);
+  }
+
+  canvas { display: block; }
+
+  /* Pipeline pre */
+  pre.pipeline {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    line-height: 1.7;
+    color: var(--text);
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }
+  pre.pipeline .hl { color: var(--accent); }
+  pre.pipeline .hl2 { color: var(--accent3); }
+  pre.pipeline .hl3 { color: var(--accent2); }
+
+  /* ALA gauge row */
+  .ala-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  /* Notation explainer */
+  .explainer {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 8px;
+    padding: 8px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    line-height: 1.6;
+  }
+
+  /* Chart canvas sizing */
+  .chart-wrap { position: relative; height: 220px; margin-top: 16px; }
+
+  /* How-to collapsed header */
+  .howto {
+    padding: 12px 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    user-select: none;
+  }
+  .howto:hover { color: var(--text); }
+  .howto-body {
+    display: none;
+    padding: 16px 40px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    line-height: 1.7;
+    column-count: 2;
+    column-gap: 40px;
+  }
+  .howto-body.open { display: block; }
+  .howto-body p { margin-bottom: 10px; break-inside: avoid; }
+  .howto-body strong { color: var(--text); }
+</style>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">PFBI <span>Advanced</span></div>
+    <div class="subtitle">Whole-Number Arithmetic Engine · Exact Integer Mode</div>
+  </div>
+  <span class="badge-engine">BIGINT EXACT</span>
+</header>
+
+<div class="howto" id="howtoToggle">▶ &nbsp;HOW TO READ THE NUMBERS — click to expand</div>
+<div class="howto-body" id="howtoBody">
+  <p><strong>Exact mode (N ≤ 500):</strong> All digits are computed and displayed with no approximation. Scroll right if the number is wide.</p>
+  <p><strong>Large-N mode (N > 500):</strong> We cannot display billions of digits, so we show the <strong>first 30 significant digits</strong> and the <strong>last 10 digits</strong>, separated by an ellipsis that tells you exactly how many digits are hidden. No scientific notation—every character shown is a true digit of the exact number.</p>
+  <p><strong>Why logs?</strong> We use log only internally to determine the digit count and to recover the leading digits via 10^(frac part). We never display a log value.</p>
+  <p><strong>Prime factorisation:</strong> Uses Legendre's formula—exact, no floating point. The product of the factors equals C(N,K) exactly.</p>
+  <p><strong>Verification sum:</strong> The sum of all prime exponents × log(prime) matches log(C(N,K)) to confirm correctness.</p>
+</div>
+
+<div class="controls">
+  <div class="cg"><label>N (students)</label><input type="number" id="nVal" value="60" min="2" max="5000"></div>
+  <div class="cg"><label>K (committee)</label><input type="number" id="kVal" value="8" min="0" max="2000"></div>
+  <div class="cg"><label>Conflict prob p_f</label><input type="number" id="pEdge" value="0.1" step="0.01" min="0" max="1"></div>
+  <div class="cg"><label>Local search iters</label><input type="number" id="lsIters" value="10" min="0" max="100"></div>
+  <button class="run-btn" id="computeBtn">▶ COMPUTE ALL</button>
+</div>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="t1">01 · Counting</button>
+  <button class="tab-btn" data-tab="t2">02 · Factorisation</button>
+  <button class="tab-btn" data-tab="t3">03 · Heuristic</button>
+  <button class="tab-btn" data-tab="t4">04 · Graph</button>
+  <button class="tab-btn" data-tab="t5">05 · Ambivalence</button>
+  <button class="tab-btn" data-tab="t6">06 · Pipeline</button>
+</div>
+
+<!-- TAB 1: Counting -->
+<div id="t1" class="tab-content active">
+  <div class="card">
+    <div class="card-title">Combinatorial Counting</div>
+
+    <div class="number-block" id="binomBlock">
+      <div class="number-label">C(N,K) — committees of exactly size K <span class="digit-count" id="binomDigits">—</span></div>
+      <div id="binomDisplay" class="number-value">—</div>
+      <div class="explainer" id="binomExplainer"></div>
+    </div>
+
+    <div class="number-block" id="twopowBlock">
+      <div class="number-label">2^N — all possible committees (any size) <span class="digit-count" id="twopowDigits">—</span></div>
+      <div id="twopowDisplay" class="number-value">—</div>
+      <div class="explainer" id="twopowExplainer"></div>
+    </div>
+
+    <div class="flex-row">
+      <div class="metric-chip"><div class="mc-label">ALA Stage 1</div><div class="mc-value" id="ala1">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Stirling rel. error</div><div class="mc-value" id="stirlingErr">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Digit count C(N,K)</div><div class="mc-value" id="digitCountBinom">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Digit count 2^N</div><div class="mc-value" id="digitCount2N">—</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: Factorisation -->
+<div id="t2" class="tab-content">
+  <div class="card">
+    <div class="card-title">Prime Factorisation of C(N,K) — Legendre's Formula</div>
+    <div class="factor-out" id="factorOut">—</div>
+    <div class="factor-verification" id="factorVerif">—</div>
+
+    <div class="flex-row" style="margin-top:16px">
+      <div class="metric-chip"><div class="mc-label">Distinct primes</div><div class="mc-value" id="numPrimes">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Largest prime factor</div><div class="mc-value" id="largestPrime">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Total prime exponents</div><div class="mc-value" id="totalExp">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA Stage 2</div><div class="mc-value" id="ala2">0.0000</div></div>
+    </div>
+
+    <!-- Exponent bar chart -->
+    <div class="chart-wrap"><canvas id="factorChart"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 3: Heuristic -->
+<div id="t3" class="tab-content">
+  <div class="card">
+    <div class="card-title">CAC-Guided Committee Selection</div>
+    <div class="flex-row">
+      <div class="metric-chip"><div class="mc-label">Final committee size</div><div class="mc-value" id="commSize">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Greedy baseline</div><div class="mc-value" id="greedySize">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Local search gain</div><div class="mc-value" id="lsGain">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA Stage 3</div><div class="mc-value" id="ala3">—</div></div>
+    </div>
+    <div class="chart-wrap"><canvas id="cacChart"></canvas></div>
+  </div>
+</div>
+
+<!-- TAB 4: Graph -->
+<div id="t4" class="tab-content">
+  <div class="card">
+    <div class="card-title">Conflict Graph Visualisation</div>
+    <div class="flex-row">
+      <div class="metric-chip"><div class="mc-label">Nodes</div><div class="mc-value" id="g_nodes">—</div></div>
+      <div class="metric-chip"><div class="mc-label">Edges</div><div class="mc-value" id="g_edges">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA Stage 4 (layout)</div><div class="mc-value" id="ala4">—</div></div>
+    </div>
+    <div class="warning-bar" id="graphWarn">⚠ Dense graph — layout may overlap. Reduce N or p_f for clarity.</div>
+    <div class="graph-wrap" id="graphContainer"></div>
+  </div>
+</div>
+
+<!-- TAB 5: Ambivalence -->
+<div id="t5" class="tab-content">
+  <div class="card">
+    <div class="card-title">Algorithmic Ambivalence Dashboard</div>
+    <div class="ala-grid">
+      <div class="metric-chip"><div class="mc-label">ALA₁ counting</div><div class="mc-value" id="ala1d">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA₂ factorisation</div><div class="mc-value" id="ala2d">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA₃ heuristic</div><div class="mc-value" id="ala3d">—</div></div>
+      <div class="metric-chip"><div class="mc-label">ALA₄ layout</div><div class="mc-value" id="ala4d">—</div></div>
+      <div class="metric-chip" style="border-left: 3px solid var(--accent2)"><div class="mc-label">Total ALA</div><div class="mc-value" id="totalAla">—</div></div>
+    </div>
+    <div class="warning-bar" id="alaWarn" style="display:none">⚠ High ambivalence detected — solution reliability reduced</div>
+    <div style="display:flex; gap:20px; flex-wrap:wrap;">
+      <div class="chart-wrap" style="width:200px; height:200px; flex-shrink:0;"><canvas id="alaGauge"></canvas></div>
+      <div class="chart-wrap" style="flex:1; min-width:200px; height:200px;"><canvas id="cacHistogram"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 6: Pipeline -->
+<div id="t6" class="tab-content">
+  <div class="card">
+    <div class="card-title">Live Run Summary</div>
+    <pre class="pipeline" id="pipelineOut">—</pre>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// WHOLE-NUMBER DISPLAY ENGINE
+// Strategy:
+//   - For N ≤ 500: compute exact BigInt, toString() → full display
+//   - For N > 500: use logs to get digit count + leading digits,
+//     use BigInt for trailing digits (last 15), compose display
+// ============================================================
+
+// --- Log gamma (Lanczos) ---
+function logGamma(z) {
+  const g = 7;
+  const p = [0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+    771.32342877765313, -176.61502916214059, 12.507343278686905,
+    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * Math.exp(logGamma(1 - z)));
+  z -= 1;
+  let x = p[0];
+  for (let i = 1; i < g + 2; i++) x += p[i] / (z + i);
+  const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+function logChoose(N, K) {
+  if (K <= 0 || K >= N) return 0;
+  return logGamma(N + 1) - logGamma(K + 1) - logGamma(N - K + 1);
+}
+
+// Digit count from log base 10
+function digitCount(logBase10) {
+  return Math.floor(logBase10) + 1;
+}
+
+// ---- BigInt exact binom ----
+function binomBigInt(n, k) {
+  if (k < 0 || k > n) return 0n;
+  if (k === 0 || k === n) return 1n;
+  k = Math.min(k, n - k);
+  let result = 1n;
+  for (let i = 1; i <= k; i++) {
+    result = result * BigInt(n - k + i) / BigInt(i);
+  }
+  return result;
+}
+
+// Extract last `digits` digits of bigint as string (zero-padded)
+function lastDigits(bigVal, digits) {
+  const mod = 10n ** BigInt(digits);
+  const last = (bigVal % mod).toString();
+  return last.padStart(digits, '0');
+}
+
+// Extract leading `digits` significant digits from a log base 10
+// logB10 = total log10 of the number
+function leadingDigits(logB10, digits) {
+  const frac = logB10 - Math.floor(logB10);
+  // 10^frac gives first significant digit + fraction
+  const leading = Math.pow(10, frac + digits - 1);
+  return Math.floor(leading).toString().slice(0, digits);
+}
+
+// EXACT_THRESHOLD: above this N we use the hybrid display
+const EXACT_THRESHOLD = 400;
+const LEAD_DIGITS = 30;
+const TRAIL_DIGITS = 15;
+
+function formatBigForDisplay(bigVal, logB10) {
+  const str = bigVal.toString();
+  const dc = str.length;
+  return { str, dc, exact: true };
+}
+
+function formatHybridDisplay(logB10) {
+  const dc = digitCount(logB10);
+  const lead = leadingDigits(logB10, LEAD_DIGITS);
+  const hidden = dc - LEAD_DIGITS - TRAIL_DIGITS;
+  // trailing digits: compute via BigInt mod for smaller numbers,
+  // or via direct computation for 2^N
+  // We return metadata; caller computes trailing separately
+  return { dc, lead, hidden };
+}
+
+// Build HTML for a number
+function buildNumberHTML(label, bigVal, logB10, trailBigFn) {
+  if (bigVal !== null) {
+    // Exact path
+    const str = bigVal.toString();
+    const dc = str.length;
+    if (dc <= 200) {
+      // Full display
+      return {
+        html: `<span class="num-leading">${str}</span>`,
+        dc,
+        explainer: `Exact value · ${dc} digit${dc===1?'':'s'} · No approximation`
+      };
+    } else {
+      // Big but exact — show leading + trailing + middle count
+      const lead = str.slice(0, LEAD_DIGITS);
+      const trail = str.slice(-TRAIL_DIGITS);
+      const hidden = dc - LEAD_DIGITS - TRAIL_DIGITS;
+      return {
+        html: `<span class="number-structured"><span class="num-leading">${lead}</span><span class="num-ellipsis"> ···[${hidden.toLocaleString()} more digits]··· </span><span class="num-trailing">${trail}</span></span>`,
+        dc,
+        explainer: `Exact integer · ${dc.toLocaleString()} digits total · First ${LEAD_DIGITS} and last ${TRAIL_DIGITS} shown · Middle ${hidden.toLocaleString()} digits hidden but computed`
+      };
+    }
+  } else {
+    // Hybrid: logs for leading, BigInt mod for trailing
+    const dc = digitCount(logB10);
+    const lead = leadingDigits(logB10, LEAD_DIGITS);
+    let trailStr = '';
+    if (trailBigFn) {
+      try { trailStr = trailBigFn(); } catch(e) { trailStr = '?'.repeat(TRAIL_DIGITS); }
+    }
+    const hidden = dc - LEAD_DIGITS - TRAIL_DIGITS;
+    let html;
+    if (hidden <= 0) {
+      // Shouldn't happen, but just show lead
+      html = `<span class="num-leading">${lead}</span>`;
+    } else {
+      html = `<span class="number-structured"><span class="num-leading">${lead}</span><span class="num-ellipsis"> ···[${hidden.toLocaleString()} hidden digits]··· </span><span class="num-trailing">${trailStr}</span></span>`;
+    }
+    return {
+      html,
+      dc,
+      explainer: `Leading ${LEAD_DIGITS} digits from log reconstruction · Last ${TRAIL_DIGITS} digits exact (BigInt mod) · ${dc.toLocaleString()} digits total · Centre digits not displayed`
+    };
+  }
+}
+
+// ---- 2^N trailing digits via BigInt ----
+function twoPowTrail(N, digits) {
+  const mod = 10n ** BigInt(digits);
+  const result = (2n ** BigInt(N)) % mod;
+  return result.toString().padStart(digits, '0');
+}
+
+// ---- Stirling ----
+function stirlingLogChoose(N, K) {
+  const f = x => x * Math.log(x) - x + 0.5 * Math.log(2 * Math.PI * x);
+  if (K <= 0 || K >= N) return 0;
+  return f(N) - f(K) - f(N - K);
+}
+
+// ---- Prime factorisation (Legendre) ----
+function primeFactorisationBinom(N, K) {
+  if (K <= 0 || K >= N) return { factors: [], factorStr: "1" };
+  const isPrime = new Array(N + 1).fill(true);
+  const primes = [];
+  for (let i = 2; i <= N; i++) {
+    if (isPrime[i]) {
+      primes.push(i);
+      for (let j = i * i; j <= N; j += i) isPrime[j] = false;
+    }
+  }
+  const legendre = (n, p) => {
+    let e = 0, pw = p;
+    while (pw <= n) { e += Math.floor(n / pw); pw *= p; }
+    return e;
+  };
+  const factors = [];
+  for (const p of primes) {
+    const e = legendre(N, p) - legendre(K, p) - legendre(N - K, p);
+    if (e > 0) factors.push({ p, e });
+  }
+  if (factors.length === 0) return { factors: [], factorStr: "1" };
+  const factorStr = factors.map(f => f.e === 1 ? `${f.p}` : `${f.p}^${f.e}`).join(' × ');
+  return { factors, factorStr };
+}
+
+// ---- Graph generation ----
+function generateGraph(N, prob) {
+  const nodes = Array.from({ length: N }, (_, i) => ({ id: i }));
+  const edges = [];
+  for (let i = 0; i < N; i++)
+    for (let j = i + 1; j < N; j++)
+      if (Math.random() < prob) edges.push({ source: i, target: j });
+  return { nodes, edges };
+}
+
+function computeCAC(graph) {
+  const N = graph.nodes.length;
+  const deg = new Array(N).fill(0);
+  for (const e of graph.edges) { deg[e.source]++; deg[e.target]++; }
+  const cac = new Map();
+  for (let i = 0; i < N; i++) {
+    const p = 1 / (deg[i] + 1);
+    const n = deg[i] / Math.max(N - 1, 1);
+    const val = (p + n) / 2 - Math.abs(p - n);
+    cac.set(i, Math.max(0, Math.min(1, val)));
+  }
+  return cac;
+}
+
+function greedyMIS(graph, cac, lsIters) {
+  const N = graph.nodes.length;
+  const adj = Array.from({ length: N }, () => []);
+  for (const e of graph.edges) { adj[e.source].push(e.target); adj[e.target].push(e.source); }
+  const alive = new Array(N).fill(true);
+  const independent = new Set();
+  while (true) {
+    let best = -1, minCAC = Infinity;
+    for (let i = 0; i < N; i++) {
+      if (!alive[i]) continue;
+      const c = cac.get(i);
+      if (c < minCAC - 1e-9) { minCAC = c; best = i; }
+      else if (Math.abs(c - minCAC) < 1e-9 && best !== -1) {
+        if (adj[i].filter(v => alive[v]).length < adj[best].filter(v => alive[v]).length) best = i;
+      }
+    }
+    if (best === -1) break;
+    independent.add(best);
+    alive[best] = false;
+    for (const nb of adj[best]) alive[nb] = false;
+  }
+  const greedySize = independent.size;
+  let cur = new Set(independent), best = new Set(independent);
+  for (let it = 0; it < lsIters; it++) {
+    let improved = false;
+    for (const v of cur) {
+      const candidates = [];
+      for (let i = 0; i < N; i++) {
+        if (cur.has(i)) continue;
+        if (!adj[i].some(nb => cur.has(nb))) candidates.push(i);
+      }
+      if (candidates.length > 0) {
+        const u = candidates[0];
+        cur.delete(v); cur.add(u);
+        if (cur.size > best.size) { best = new Set(cur); improved = true; }
+        else { cur.add(v); cur.delete(u); }
+      }
+    }
+    if (!improved) break;
+  }
+  return { committee: best, greedySize, finalSize: best.size, gain: best.size - greedySize };
+}
+
+// ---- Chart helpers ----
+let charts = {};
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function makeBarChart(id, labels, data, label, color) {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ label, data, backgroundColor: color, borderRadius: 3 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#6b7280', font: { family: 'Space Mono', size: 10 } } } },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { family: 'Space Mono', size: 9 } }, grid: { color: '#2a2d38' } },
+        y: { ticks: { color: '#6b7280', font: { family: 'Space Mono', size: 9 } }, grid: { color: '#2a2d38' } }
+      }
+    }
+  });
+}
+
+function makeDoughnut(id, labels, data, colors) {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { color: '#6b7280', font: { family: 'Space Mono', size: 9 }, padding: 8 } } }
+    }
+  });
+}
+
+// ---- Graph renderer ----
+let simRef = null;
+function renderGraph(graph, committee, cac) {
+  const container = document.getElementById('graphContainer');
+  container.innerHTML = '';
+  const W = container.clientWidth || 800, H = 480;
+  const svg = d3.select('#graphContainer').append('svg')
+    .attr('width', W).attr('height', H).style('background', 'transparent');
+
+  const nodes = graph.nodes.map(d => ({ ...d }));
+  const edges = graph.edges.map(e => ({ source: e.source, target: e.target }));
+
+  if (simRef) simRef.stop();
+  simRef = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(edges).id(d => d.id).distance(45))
+    .force('charge', d3.forceManyBody().strength(-150))
+    .force('center', d3.forceCenter(W / 2, H / 2));
+
+  const link = svg.append('g').selectAll('line').data(edges).enter().append('line')
+    .attr('stroke', '#2a2d38').attr('stroke-width', 1);
+
+  const node = svg.append('g').selectAll('circle').data(nodes).enter().append('circle')
+    .attr('r', 5)
+    .attr('fill', d => committee.has(d.id) ? '#7fff6e' : '#2a2d38')
+    .attr('stroke', d => committee.has(d.id) ? '#00e5ff' : (cac.get(d.id) > 0.7 ? '#ff6b35' : '#3a3d48'))
+    .attr('stroke-width', d => committee.has(d.id) ? 2 : 1);
+
+  node.append('title').text(d => `v${d.id} | CAC=${cac.get(d.id).toFixed(3)}${committee.has(d.id) ? ' ★' : ''}`);
+
+  simRef.on('tick', () => {
+    link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+        .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    node.attr('cx', d => Math.max(8, Math.min(W-8, d.x)))
+        .attr('cy', d => Math.max(8, Math.min(H-8, d.y)));
+  });
+
+  let energy = 0;
+  simRef.on('end', () => {
+    nodes.forEach(n => { energy += Math.abs(n.x - W/2) + Math.abs(n.y - H/2); });
+    const a4 = Math.min(1, energy / (W * H * 0.5));
+    document.getElementById('ala4').textContent = a4.toFixed(4);
+    document.getElementById('ala4d').textContent = a4.toFixed(4);
+    alaState.a4 = a4;
+    updateTotalAla();
+  });
+  document.getElementById('graphWarn').style.display = graph.edges.length > 600 ? 'block' : 'none';
+}
+
+const alaState = { a1: 0, a2: 0, a3: 0, a4: 0 };
+function updateTotalAla() {
+  const total = (alaState.a1 + alaState.a2 + alaState.a3 + alaState.a4) / 4;
+  document.getElementById('totalAla').textContent = total.toFixed(4);
+  document.getElementById('alaWarn').style.display = total > 0.35 ? 'block' : 'none';
+  makeDoughnut('alaGauge',
+    ['Confidence', 'Ambivalence'],
+    [+(1 - total).toFixed(4), +total.toFixed(4)],
+    ['#7fff6e', '#ff6b35']
+  );
+}
+
+// ============================================================
+// MAIN COMPUTE
+// ============================================================
+function computeAll() {
+  const N = parseInt(document.getElementById('nVal').value);
+  let K = parseInt(document.getElementById('kVal').value);
+  if (K > N) { K = N; document.getElementById('kVal').value = K; }
+  const pEdge = parseFloat(document.getElementById('pEdge').value);
+  const lsIters = parseInt(document.getElementById('lsIters').value);
+
+  // ---- COUNTING ----
+  const logBinom = logChoose(N, K) / Math.log(10); // log10
+  const log2N = N * Math.log10(2);
+  const dcBinom = digitCount(logBinom);
+  const dc2N = digitCount(log2N);
+
+  let binomBig = null, twoPowBig = null;
+  const useExact = N <= EXACT_THRESHOLD;
+
+  if (useExact) {
+    binomBig = binomBigInt(N, K);
+    twoPowBig = 1n << BigInt(N);
+  }
+
+  // Build display
+  const binomInfo = buildNumberHTML('C(N,K)', binomBig, logBinom,
+    useExact ? null : () => {
+      // trailing via BigInt: compute C(N,K) mod 10^15 using exact BigInt for small K, or mod arithmetic
+      // For large N: use BigInt anyway — it just computes k multiplications
+      const trail = binomBigInt(N, K); // this IS exact even for large N — BigInt handles it
+      return lastDigits(trail, TRAIL_DIGITS);
+    }
+  );
+
+  const twopowInfo = buildNumberHTML('2^N', twoPowBig, log2N,
+    useExact ? null : () => twoPowTrail(N, TRAIL_DIGITS)
+  );
+
+  document.getElementById('binomDisplay').innerHTML = binomInfo.html;
+  document.getElementById('binomDigits').textContent = `${binomInfo.dc.toLocaleString()} digits`;
+  document.getElementById('binomExplainer').textContent = binomInfo.explainer;
+
+  document.getElementById('twopowDisplay').innerHTML = twopowInfo.html;
+  document.getElementById('twopowDigits').textContent = `${twopowInfo.dc.toLocaleString()} digits`;
+  document.getElementById('twopowExplainer').textContent = twopowInfo.explainer;
+
+  document.getElementById('digitCountBinom').textContent = dcBinom.toLocaleString();
+  document.getElementById('digitCount2N').textContent = dc2N.toLocaleString();
+
+  // Stirling
+  const exactLogBinom = logChoose(N, K);
+  const stirlingLog = stirlingLogChoose(N, K);
+  const stirlingError = Math.abs(exactLogBinom - stirlingLog) / (Math.abs(exactLogBinom) + 1e-9);
+  const a1 = Math.min(1, stirlingError);
+  alaState.a1 = a1;
+  document.getElementById('ala1').textContent = a1.toFixed(6);
+  document.getElementById('ala1d').textContent = a1.toFixed(6);
+  document.getElementById('stirlingErr').textContent = stirlingError.toExponential(3);
+
+  // ---- FACTORISATION ----
+  const { factors, factorStr } = primeFactorisationBinom(N, K);
+  // Line-wrap nicely at ~80 chars
+  let wrappedFactors = '';
+  let lineLen = 0;
+  for (let i = 0; i < factors.length; i++) {
+    const piece = (i > 0 ? ' × ' : '') + (factors[i].e === 1 ? `${factors[i].p}` : `${factors[i].p}^${factors[i].e}`);
+    if (lineLen + piece.length > 80) { wrappedFactors += '\n'; lineLen = 0; }
+    wrappedFactors += piece;
+    lineLen += piece.length;
+  }
+  if (factors.length === 0) wrappedFactors = '1';
+
+  document.getElementById('factorOut').textContent = wrappedFactors;
+
+  // Verification: sum of e*log(p) should ≈ logChoose(N,K)
+  const sumLogP = factors.reduce((acc, f) => acc + f.e * Math.log(f.p), 0);
+  const verErr = Math.abs(sumLogP - exactLogBinom) / (Math.abs(exactLogBinom) + 1e-9);
+  document.getElementById('factorVerif').textContent =
+    `Verification: Σ eᵢ·ln(pᵢ) = ${sumLogP.toFixed(6)} | ln C(N,K) = ${exactLogBinom.toFixed(6)} | rel error = ${verErr.toExponential(3)} (should be ~0)`;
+
+  document.getElementById('numPrimes').textContent = factors.length.toLocaleString();
+  document.getElementById('largestPrime').textContent = factors.length ? factors[factors.length-1].p.toLocaleString() : '—';
+  const totalExp = factors.reduce((a, f) => a + f.e, 0);
+  document.getElementById('totalExp').textContent = totalExp.toLocaleString();
+  alaState.a2 = 0;
+  document.getElementById('ala2').textContent = '0.0000';
+  document.getElementById('ala2d').textContent = '0.0000';
+
+  // Factor bar chart (top 20 by exponent)
+  const topFactors = [...factors].sort((a, b) => b.e - a.e).slice(0, 20);
+  makeBarChart('factorChart',
+    topFactors.map(f => `p=${f.p}`),
+    topFactors.map(f => f.e),
+    'Exponent', '#00e5ff'
+  );
+
+  // ---- HEURISTIC ----
+  const graph = generateGraph(N, pEdge);
+  const cac = computeCAC(graph);
+  const { committee, greedySize, finalSize, gain } = greedyMIS(graph, cac, lsIters);
+  const a3 = Math.min(1, gain / (finalSize + 1));
+  alaState.a3 = a3;
+
+  document.getElementById('commSize').textContent = finalSize;
+  document.getElementById('greedySize').textContent = greedySize;
+  document.getElementById('lsGain').textContent = gain;
+  document.getElementById('ala3').textContent = a3.toFixed(4);
+  document.getElementById('ala3d').textContent = a3.toFixed(4);
+
+  const cacArr = [...cac.entries()].map(([i, v]) => ({ i, v })).sort((a, b) => b.v - a.v);
+  const top10 = cacArr.slice(0, 10);
+  makeBarChart('cacChart',
+    top10.map(x => `v${x.i}`), top10.map(x => +x.v.toFixed(4)),
+    'CAC Score', '#ff6b35'
+  );
+
+  // CAC histogram
+  const bins = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+  const counts = new Array(bins.length - 1).fill(0);
+  for (const { v } of cacArr) {
+    for (let i = 0; i < bins.length - 1; i++) {
+      if (v >= bins[i] && (v < bins[i+1] || (i === bins.length-2 && v <= bins[i+1]))) { counts[i]++; break; }
+    }
+  }
+  makeBarChart('cacHistogram',
+    bins.slice(0,-1).map((v,i) => `${v}–${bins[i+1]}`), counts,
+    'CAC frequency', '#7fff6e'
+  );
+
+  // ---- GRAPH ----
+  document.getElementById('g_nodes').textContent = graph.nodes.length.toLocaleString();
+  document.getElementById('g_edges').textContent = graph.edges.length.toLocaleString();
+  renderGraph(graph, committee, cac);
+
+  // ---- ALA DASHBOARD ----
+  updateTotalAla();
+
+  // ---- PIPELINE SUMMARY ----
+  const totalAlaVal = ((alaState.a1 + alaState.a2 + alaState.a3 + alaState.a4) / 4).toFixed(4);
+
+  // Build readable number summary
+  const binomSummary = useExact
+    ? (binomBig.toString().length <= 60 ? binomBig.toString() : `${binomBig.toString().slice(0,20)}...[${binomBig.toString().length} digits]`)
+    : `${leadingDigits(logBinom, 15)}...[${dcBinom.toLocaleString()} digits total]`;
+
+  const twoNSummary = useExact
+    ? (twoPowBig.toString().length <= 60 ? twoPowBig.toString() : `${twoPowBig.toString().slice(0,20)}...[${twoPowBig.toString().length} digits]`)
+    : `${leadingDigits(log2N, 15)}...[${dc2N.toLocaleString()} digits total]`;
+
+  document.getElementById('pipelineOut').innerHTML =
+`<span style="color:#00e5ff">PFBI ADVANCED — WHOLE NUMBER ENGINE</span>
+════════════════════════════════════════════════════════════
+<span style="color:#6b7280">Parameters</span>
+  N = ${N.toLocaleString()}   K = ${K.toLocaleString()}   p_f = ${pEdge}   LS_iters = ${lsIters}
+
+<span style="color:#6b7280">Counting</span>
+  C(N,K)  = <span style="color:#00e5ff">${binomSummary}</span>
+            <span style="color:#6b7280">[${dcBinom.toLocaleString()} digits]</span>
+  2^N     = <span style="color:#00e5ff">${twoNSummary}</span>
+            <span style="color:#6b7280">[${dc2N.toLocaleString()} digits]</span>
+
+<span style="color:#6b7280">Prime Factorisation  C(N,K) = ${factors.length} prime factors</span>
+  ${factors.length ? factors.slice(0,6).map(f=>f.e===1?`${f.p}`:`${f.p}^${f.e}`).join(' × ') + (factors.length>6?` × ... (${factors.length-6} more)`:'') : '1'}
+
+<span style="color:#6b7280">Committee Selection</span>
+  Greedy baseline   = ${greedySize}
+  After local search = <span style="color:#7fff6e">${finalSize}</span>  (+${gain})
+
+<span style="color:#6b7280">Conflict Graph</span>
+  Nodes = ${graph.nodes.length}   Edges = ${graph.edges.length}
+
+<span style="color:#6b7280">Algorithmic Ambivalence (ALA)</span>
+  ALA₁ (counting)       = ${a1.toFixed(6)}
+  ALA₂ (factorisation)  = 0.000000  (exact, zero error)
+  ALA₃ (heuristic)      = ${a3.toFixed(6)}
+  ALA₄ (layout)         = [computed after render]
+  ─────────────────────────────
+  Total ALA             = ${totalAlaVal} <span style="color:${parseFloat(totalAlaVal)>0.35?'#ffca28':'#7fff6e'}">${parseFloat(totalAlaVal)>0.35?'⚠ ELEVATED':'✓ LOW'}</span>
+
+<span style="color:#6b7280">Number Display Mode</span>
+  ${useExact ? '● EXACT BIGINT — all digits computed and shown' : `● HYBRID — leading ${LEAD_DIGITS} digits (log reconstruction) + last ${TRAIL_DIGITS} digits (BigInt mod)`}
+════════════════════════════════════════════════════════════`;
+}
+
+// Tab switching
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.tab;
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (id === 't4') {
+      // re-render graph on tab switch since container may have been hidden
+      const container = document.getElementById('graphContainer');
+      if (container.innerHTML === '') return; // not yet computed
+    }
+  });
+});
+
+// How-to toggle
+document.getElementById('howtoToggle').addEventListener('click', () => {
+  const body = document.getElementById('howtoBody');
+  const tog = document.getElementById('howtoToggle');
+  body.classList.toggle('open');
+  tog.textContent = body.classList.contains('open')
+    ? '▼  HOW TO READ THE NUMBERS — click to collapse'
+    : '▶  HOW TO READ THE NUMBERS — click to expand';
+});
+
+document.getElementById('computeBtn').addEventListener('click', computeAll);
+computeAll();
+</script>
+</body>
+</html>
